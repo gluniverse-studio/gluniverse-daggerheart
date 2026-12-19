@@ -17,9 +17,8 @@
  * **Hope and Fear are read as a colour.** You are not adding two numbers, you
  * are asking which of two hues came up higher, and that answer has to survive
  * the die landing at an angle, in shadow, half behind another one. So they are
- * `frosted` — a real transmissive material in that module — which carries the
- * hue through the whole body of the die rather than painting it on the
- * surface. Their numerals are white on both, because a numeral in a *third*
+ * `frosted`, with the original glass refraction available per client.
+ * Their numerals are white on both, because a numeral in a *third*
  * colour is a third thing to decode on a die whose entire job is to be one of
  * two, and white is the only value that reads at the same weight on gold and
  * on violet. Their number and cut glow faintly from inside the casting, which
@@ -104,7 +103,7 @@
  *
  * We still use the module's exact emissive atlas. The material-ready hook sets
  * the public emissive colour to black so Dice So Nice keeps its one-pass render,
- * then its `onBeforeCompile` wrapper seeds `totalEmissiveRadiance` immediately
+ * then the DSN shader hook seeds `totalEmissiveRadiance` immediately
  * before Three.js applies that same atlas. The label and cut pixels, intensity,
  * frosted material, bump, transmission mask, colours and textures are unchanged;
  * only the scene-wide post-process around them is removed.
@@ -503,10 +502,14 @@ function applyGlow(mat: any): void {
   if (typeof mat.emissive?.setHex === "function") mat.emissive.setHex(0x000000);
   else mat.emissive?.set?.(0x000000);
 
-  const baseShader = mat.onBeforeCompile;
-  mat.onBeforeCompile = function (this: any, shader: any, renderer: any): void {
-    baseShader?.call(this, shader, renderer);
+  mat.userData.dhLocalGlow = true;
+  mat.needsUpdate = true;
+}
 
+// DSN replaces onBeforeCompile after material creation. Its shader hook runs
+// inside the replacement, after DSN has applied its own lighting changes.
+function shadeDice(shader: any, mat: any): void {
+  if (mat?.userData?.dhLocalGlow) {
     const chunk = "#include <emissivemap_fragment>";
     if (!shader.fragmentShader?.includes(chunk)) return;
 
@@ -517,8 +520,29 @@ function applyGlow(mat: any): void {
         chunk,
         `totalEmissiveRadiance = vec3(${LOCAL_GLOW_UNIFORM});\n${chunk}`,
       );
-  };
-  mat.needsUpdate = true;
+  }
+  // Approximate both tinted surfaces over DSN's empty backdrop. Use the
+  // original mask so the white numbers and carved edges stay solid.
+  if (mat?.userData?.dhGlassTint) {
+    const chunk = "#include <transmission_fragment>";
+    const output = "#include <opaque_fragment>";
+    const source = shader.fragmentShader;
+    if (source?.includes(chunk) && source.includes(output) && source.includes("void main() {")) {
+      shader.uniforms.dhGlassMask = { value: mat.transmissionMap };
+      shader.fragmentShader = source
+        .replace("void main() {", "uniform sampler2D dhGlassMask;\nvoid main() {")
+        .replace(chunk, `
+          float dhGlass = smoothstep(0.6, 0.9, texture2D(dhGlassMask, vMapUv).r);
+          vec3 dhTint = diffuseColor.rgb * (1.0 - metalnessFactor);
+          vec3 dhF = EnvironmentBRDF(normal, geometryViewDir,
+            mix(vec3(0.04), diffuseColor.rgb, metalnessFactor), 1.0, material.roughness);
+          totalDiffuse = mix(totalDiffuse, (1.0 - dhF) * dhTint * dhTint * 0.5, dhGlass);
+          float dhThrough = dot(dhTint, vec3(1.0 / 3.0));
+        `)
+        .replace(output, `${output}
+          gl_FragColor.a *= 1.0 - 0.5 * dhGlass * dhThrough * dhThrough;`);
+    }
+  }
 }
 
 export function registerDice(): void {
@@ -597,14 +621,36 @@ export function registerDice(): void {
      registered from inside another hook's handler is a hook registered at
      whatever moment that one happened to fire, and materials are built off
      the first roll. Registering it at init means it cannot be late. */
+  Hooks.on("diceSoNiceShaderOnBeforeCompile", shadeDice);
   Hooks.on("diceSoNiceOnMaterialReady", (mat: any) => {
     try {
+      // Three builds a viewport-sized transmission target and mipmaps every
+      // frame even for one glass die. Keep DSN's frosted surface and maps.
+      // Do this before applyGlow's image checks, while the material is uncached.
+      const texture = mat?.userData?.materialData?.texture?.name;
+      if (mat?.transmission > 0 && Object.hasOwn(GLOW, texture) &&
+          !game.settings.get(SYSTEM_ID, "refractiveDice")) {
+        mat.transmission = 0;
+        if (mat.transmissionMap && mat.map && mat.userData.advancedGlassMask) {
+          // Leave the Three chunk intact until shadeDice replaces it.
+          mat.userData.advancedGlassMask = false;
+          mat.userData.dhGlassTint = true;
+        }
+      }
       applyGlow(mat);
     } catch (err) {
       // A glow that failed costs the cut its light and nothing else. It must
       // not take the material down with it: the die is already built and this
       // is the last thing that happens to it.
       console.warn(`${SYSTEM_ID} | could not light the dice`, err);
+    }
+    const { dhLocalGlow, dhGlassTint } = mat?.userData ?? {};
+    if (dhLocalGlow || dhGlassTint) {
+      const baseKey = mat.customProgramCacheKey;
+      const variant = `:dh:${+!!dhLocalGlow}:${+!!dhGlassTint}`;
+      mat.customProgramCacheKey = function (this: any) {
+        return (baseKey?.call(this) ?? "") + variant;
+      };
     }
   });
 
