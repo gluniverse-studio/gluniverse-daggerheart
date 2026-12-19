@@ -48,6 +48,8 @@
       "HoverCardScaleHint": "Changes the size of cards shown when you hover over a sheet row. 1 is the original size. This affects only your screen.",
       "DiceSoNice": "3D dice on rolls",
       "DiceSoNiceHint": "Shows themed Hope, Fear, advantage, and disadvantage dice when Dice So Nice is installed.",
+      "RefractiveDice": "Glass refraction for Hope and Fear",
+      "RefractiveDiceHint": "Restore the original translucent glass when Dice So Nice supports it. Leave off for smoother rolls. Applies after reloading.",
       "ChangeLog": "Watch changes to characters",
       "ChangeLogHint": "Records one entry in the GM's activity log when a character's Hit Points, Stress, Armor Slots, Hope, counters or loadout settle. Coalesced, so applying damage is one entry rather than four, and a change taken straight back is not recorded at all. Nothing is posted to chat, and players see none of it. Rests and character creation post their own card and are left alone.",
       "Activity": "Activity log",

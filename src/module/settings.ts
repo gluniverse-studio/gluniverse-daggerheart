@@ -384,6 +384,15 @@ export function registerSettings(): void {
     type: Boolean,
     default: true,
   });
+  game.settings.register(SYSTEM_ID, "refractiveDice", {
+    name: "DAGGERHEART.Settings.RefractiveDice",
+    hint: "DAGGERHEART.Settings.RefractiveDiceHint",
+    scope: "client",
+    config: true,
+    type: Boolean,
+    default: false,
+    requiresReload: true,
+  });
 }
 
 export const getFear = (): number => Number(game.settings.get(SYSTEM_ID, "fear") ?? 0);

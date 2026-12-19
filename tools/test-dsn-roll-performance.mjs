@@ -11,7 +11,8 @@ globalThis.Hooks = {
   once: (name, fn) => hooks.set(name, fn),
   on: (name, fn) => hooks.set(name, fn),
 };
-globalThis.game = { settings: { get: () => true } };
+let refractive = false;
+globalThis.game = { settings: { get: (_, key) => key === "refractiveDice" ? refractive : true } };
 globalThis.foundry = { utils: { getRoute: (path) => `/${path}` } };
 globalThis.document = { fonts: { load: async () => {} } };
 globalThis.Image = class {
@@ -46,13 +47,35 @@ for (const set of [hope, fear]) {
   }
 }
 
+const prepare = hooks.get("diceSoNiceOnMaterialReady");
+for (const set of colorsets.filter(set => set.material === "frosted")) {
+  for (const enabled of [true, false]) {
+    refractive = enabled;
+    const glass = {
+      userData: { materialData: { texture: { name: set.texture } } },
+      transmission: 1, roughness: 0.3, metalness: 1,
+    };
+    // No emissive atlas. A missing glow asset must not bring back the glass pass.
+    prepare(glass);
+    if (glass.transmission !== Number(refractive) || glass.roughness !== 0.3 || glass.metalness !== 1) {
+      throw new Error(`Unexpected frosted finish for ${set.name} with refraction ${refractive}`);
+    }
+  }
+}
+const other = { userData: { materialData: { texture: { name: "other-glass" } } }, transmission: 1 };
+prepare(other);
+if (other.transmission !== 1) throw new Error("Changed another dice set");
+
 let baseShaderApplied = false;
 const black = {
   value: 0xffffff,
   setHex(value) { this.value = value; },
 };
 const material = {
-  userData: { materialData: { texture: { name: "dh-cut-hope-d12" } } },
+  transmission: 1,
+  map: {},
+  transmissionMap: {},
+  userData: { advancedGlassMask: true, materialData: { texture: { name: "dh-cut-hope-d12" } } },
   emissive: black,
   emissiveMap: {
     image: {
@@ -66,10 +89,11 @@ const material = {
       }),
     },
   },
-  onBeforeCompile: () => { baseShaderApplied = true; },
+  customProgramCacheKey: () => "dsn",
 };
 
 hooks.get("diceSoNiceOnMaterialReady")(material);
+if (material.transmission !== 0) throw new Error("Glowing die still triggers a transmission pass");
 
 if (material.emissive.value !== 0x000000) {
   throw new Error("Custom material still advertises a global emissive colour to Dice So Nice");
@@ -77,10 +101,24 @@ if (material.emissive.value !== 0x000000) {
 
 const shader = {
   uniforms: {},
-  fragmentShader: "void main() {\n#include <emissivemap_fragment>\n}",
+  fragmentShader: "void main() {\n#include <emissivemap_fragment>\n#include <transmission_fragment>\n#include <opaque_fragment>\n}",
+};
+// DiceFactory replaces the callback after its material-ready hook. The
+// replacement inlines advanced glass before dispatching the shader hook.
+material.onBeforeCompile = function (shader) {
+  baseShaderApplied = true;
+  if (this.userData.advancedGlassMask) {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <transmission_fragment>", "stockGlass");
+  }
+  hooks.get("diceSoNiceShaderOnBeforeCompile")(shader, this);
 };
 material.onBeforeCompile(shader, {});
+if (material.customProgramCacheKey() !== "dsn:dh:1:1") throw new Error("Missing distinct tinted glow program");
 
+if (shader.uniforms.dhGlassMask?.value !== material.transmissionMap ||
+    !shader.fragmentShader.includes("dhTint") || shader.fragmentShader.includes("<transmission_fragment>")) {
+  throw new Error("Frosted tint must respect the original glass mask without sampling the scene");
+}
 if (!baseShaderApplied) throw new Error("Dice So Nice's base shader customization was not preserved");
 if (!shader.fragmentShader.includes("dhLocalEmissiveIntensity")) {
   throw new Error("Custom label/cut glow was not restored inside the dice material shader");
@@ -89,4 +127,4 @@ if (shader.uniforms.dhLocalEmissiveIntensity?.value !== 1) {
   throw new Error("Custom material glow intensity changed");
 }
 
-console.log("dsn performance: one-pass local glow with the full frosted Hope/Fear finish preserved");
+console.log("dsn performance: masked frosted tint and local glow, optional original refraction");

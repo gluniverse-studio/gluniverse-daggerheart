@@ -6128,6 +6128,15 @@ today. The adversary half is not wired either way.
 
 ## 3D dice
 
+Hope and Fear keep the Dice So Nice frosted material. Before DSN caches it,
+the material hook zeros transmission for our cut textures by default. This
+avoids Three's extra viewport render and mipmaps even if glow images fail.
+For DSN's advanced glass mask, the shader approximates light through both
+surfaces using the face tint twice and retains the opaque numeral mask.
+It cannot refract other dice behind the face.
+The client setting `refractiveDice` preserves DSN's original material on
+reload when enabled. It leaves DSN quality settings and other dice alone.
+
 `dice/dsn.ts`. When Dice So Nice is installed, the system's 3D dice are on by
 default and each player can turn them off. Before the custom colorsets, a table
 that turned them on got two identical house-default d12s tumbling next to a card
