@@ -1,6 +1,6 @@
 {
   "name": "gluniverse-daggerheart",
-  "version": "1.29.1",
+  "version": "1.29.2",
   "description": "An unofficial Foundry VTT game system for Daggerheart.",
   "type": "module",
   "private": true,
