@@ -13,7 +13,7 @@
  * The result was never at stake either way: it is written into the markup
  * before any of this runs, and the tumble only overwrites the display. When
  * Dice So Nice owns the roll, its completion promise replaces the fixed
- * deadline so both presentations land on the same frame.
+ * deadline. Only the 3D dice tumble while the card waits.
  */
 
 const TUMBLE = 430;
@@ -22,7 +22,6 @@ const STEP = 58;
 function run(el: HTMLElement, settled: Promise<unknown> | null, arrival: boolean): void {
   clearTimeout(Number(el.dataset.tk) || 0);
   el.classList.remove("play", "land", "rolling", "veil");
-  void el.offsetWidth;
 
   /* The sweep is added per play rather than living in the markup, so it
      restarts cleanly — and removed first, or ten replays leave ten of them
@@ -58,24 +57,21 @@ function run(el: HTMLElement, settled: Promise<unknown> | null, arrival: boolean
     el.classList.remove("rolling", "veil");
     el.classList.add("land");
   };
-  const spin = () => {
-    nums.forEach((n, i) => (n.textContent = String(1 + Math.floor(Math.random() * (mx[i] ?? 6)))));
-    if (big) big.textContent = "·";
-  };
-
   el.classList.add("rolling", "veil");
-  spin();
+  if (big) big.textContent = "·";
 
   if (settled) {
-    const step = () => {
-      spin();
-      el.dataset.tk = String(setTimeout(step, STEP));
-    };
-    el.dataset.tk = String(setTimeout(step, STEP));
+    // A roll can wait in DSN's queue or for an interactive throw. Don't
+    // continuously invalidate chat layout in every copy of the message.
+    for (const n of nums) n.textContent = "·";
     void settled.then(land, land);
     return;
   }
 
+  const spin = () => {
+    nums.forEach((n, i) => (n.textContent = String(1 + Math.floor(Math.random() * (mx[i] ?? 6)))));
+  };
+  spin();
   const t0 = Date.now();
   const step = () => {
     if (Date.now() - t0 >= TUMBLE - STEP / 2) return land();

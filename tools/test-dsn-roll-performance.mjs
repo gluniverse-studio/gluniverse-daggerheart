@@ -54,9 +54,11 @@ for (const set of colorsets.filter(set => set.material === "frosted")) {
     const glass = {
       userData: { materialData: { texture: { name: set.texture } } },
       transmission: 1, roughness: 0.3, metalness: 1,
+      side: 2, transparent: false,
     };
     // No emissive atlas. A missing glow asset must not bring back the glass pass.
     prepare(glass);
+    if (glass.side !== (enabled ? 2 : 0)) throw new Error("Incorrect glass face culling");
     if (glass.transmission !== Number(refractive) || glass.roughness !== 0.3 || glass.metalness !== 1) {
       throw new Error(`Unexpected frosted finish for ${set.name} with refraction ${refractive}`);
     }
