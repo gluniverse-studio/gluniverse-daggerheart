@@ -6128,6 +6128,10 @@ today. The adversary half is not wired either way.
 
 ## 3D dice
 
+While Dice So Nice owns a roll, each chat copy shows placeholders until
+completion. Only the standalone card runs the 58 ms tumble. Opaque Hope
+and Fear dice also cull interior faces when refraction is disabled.
+
 Hope and Fear keep the Dice So Nice frosted material. Before DSN caches it,
 the material hook zeros transmission for our cut textures by default. This
 avoids Three's extra viewport render and mipmaps even if glow images fail.

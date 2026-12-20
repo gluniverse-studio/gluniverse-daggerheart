@@ -631,6 +631,9 @@ export function registerDice(): void {
       if (mat?.transmission > 0 && Object.hasOwn(GLOW, texture) &&
           !game.settings.get(SYSTEM_ID, "refractiveDice")) {
         mat.transmission = 0;
+        // DSN's advanced glass uses Three.DoubleSide (2). Once the closed
+        // die is opaque, cull its interior faces in the color pass.
+        if (mat.side === 2 && mat.transparent === false) mat.side = 0; // Three.FrontSide
         if (mat.transmissionMap && mat.map && mat.userData.advancedGlassMask) {
           // Leave the Three chunk intact until shadeDice replaces it.
           mat.userData.advancedGlassMask = false;
